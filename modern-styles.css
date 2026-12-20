@@ -195,6 +195,24 @@ a::after {
     border-color: var(--gold) !important;
 }
 
+/* 任务弹窗必须能单独滚动，底部操作始终留在可视区域。 */
+.modal.card,
+.modal.card:hover {
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden !important;
+    max-height: min(85vh, calc(100dvh - 32px)) !important;
+    padding: 0 !important;
+    transform: none !important;
+}
+.modal.card .modal-scroll {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
 .card::before, .panel::before {
     content: none !important;
 }

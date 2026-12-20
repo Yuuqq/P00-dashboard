@@ -56,6 +56,11 @@
     <section class="tab-panel" id="panelModules" role="tabpanel" aria-labelledby="tabModules" hidden>
       <h2>📚 学习模块</h2>
       <p class="section-desc" id="modulesDesc">50 个工具对齐《新闻传播AI应用教程》四篇十六章结构，按篇分组、按章练习。<code>★</code> 为教材官方实验工具（Tier 1 正文实验 / Tier 2 实验使用或延伸推荐），无标记为拓展工具。点击工具名直接打开。<code>✓ 已用</code> 表示已有工具事件记录，<code>↺ 已恢复</code> 表示该工具状态来自任务进度恢复。</p>
+      <div class="tool-search">
+        <label for="toolSearchInput">按编号或名称查找工具</label>
+        <input id="toolSearchInput" type="search" inputmode="search" autocomplete="off" placeholder="例如 P21 或 EXIF" />
+        <p id="toolSearchStatus" class="tool-search-status" role="status"></p>
+      </div>
       <div class="part-stack" id="moduleGrid"></div>
     </section>
 
@@ -83,12 +88,14 @@
     <div class="modal-overlay" id="missionModal" aria-hidden="true">
       <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalDesc" tabindex="-1">
         <button class="modal-close" id="modalClose" type="button" aria-label="关闭">✕</button>
-        <div class="modal-header">
-          <h2 id="modalTitle"></h2>
-          <span class="modal-badge" id="modalBadge"></span>
+        <div class="modal-scroll">
+          <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <span class="modal-badge" id="modalBadge"></span>
+          </div>
+          <p id="modalDesc"></p>
+          <div class="mission-steps" id="modalSteps"></div>
         </div>
-        <p id="modalDesc"></p>
-        <div class="mission-steps" id="modalSteps"></div>
         <div class="modal-actions">
           <button id="modalStartBtn" type="button">🚀 开始任务</button>
           <button class="btn-secondary" id="modalResetBtn" type="button">🔄 重置进度</button>

@@ -455,7 +455,9 @@ function sanitizeMissionProgressRecord(value, missionId) {
   const sanitized = {};
   let hasStepProgress = false;
   Object.entries(value).forEach(([key, entryValue]) => {
-    const match = /^step(\d+)$/.exec(key);
+    const stepMatch = /^step(\d+)$/.exec(key);
+    const openedMatch = /^opened(\d+)$/.exec(key);
+    const match = stepMatch || openedMatch;
     if (match && typeof entryValue === "boolean") {
       const stepIndex = Number(match[1]);
       if (stepIndex >= 0 && stepIndex < maxSteps) {
@@ -1279,12 +1281,12 @@ function scheduleDashboardRefresh() {
 }
 
 function openExternalTool(url) {
+  // noopener 时成功打开也会返回 null，不能再用返回值判断是否被拦截。
   const opened = window.open(url, "_blank", "noopener,noreferrer");
   if (opened) {
     try { opened.opener = null; } catch {}
-    return true;
   }
-  return false;
+  return true;
 }
 
 async function registerServiceWorker() {
@@ -1546,6 +1548,7 @@ function renderMissions() {
 function closeMissionModal({ restoreFocus = true } = {}) {
   modal.classList.remove("open");
   modal.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("modal-open");
   if (restoreFocus) {
     restorePageFocus();
   }
@@ -1580,44 +1583,64 @@ function openMissionModal(missionId, options = {}) {
   const stepsEl = document.getElementById("modalSteps");
   stepsEl.innerHTML = currentMission.steps.map((step, i) => {
     const done = p["step" + i];
+    const opened = p["opened" + i];
+    const toolHref = `${SITE_BASE}/${step.tool}-${getToolSlug(step.tool)}/`;
+    const actionHtml = done
+      ? '<span style="color:var(--ok);font-size:0.75rem">✅ 已完成</span>'
+      : `<a href="${toolHref}" target="_blank" rel="noopener noreferrer" aria-label="${step.tool} ${step.name}，在新标签页打开" 
+          class="tool-link" data-step="${i}" style="display:inline-block;margin-top:8px">
+          ▶ 打开工具</a>
+          ${opened ? `<button type="button" class="step-confirm" data-confirm-step="${i}">我完成了这一步</button>
+          <span class="step-status">已打开，尚未确认完成</span>` : '<span class="step-status">打开工具后，完成练习再确认</span>'}`;
     return `<div class="step-item${done ? " step-done" : ""}">
       <span class="step-num">${done ? "✓" : i + 1}</span>
       <div class="step-info">
         <span class="step-tool">${step.tool} ${step.name}</span>
         <span class="step-action">${step.action}</span>
         <small style="color:var(--ink-secondary);display:block;margin-top:6px;padding:6px 10px;background:var(--accent-light);border-radius:6px;line-height:1.5;font-size:0.78rem">💡 ${step.hint}</small>
-        ${done ? '<span style="color:var(--ok);font-size:0.75rem">✅ 已完成</span>' : `<a href="${SITE_BASE}/${step.tool}-${getToolSlug(step.tool)}/" target="_blank" rel="noopener noreferrer" aria-label="${step.tool} ${step.name}，在新标签页打开" 
-          class="tool-link" data-step="${i}" style="display:inline-block;margin-top:8px">
-          ▶ 打开工具</a>`}
+        ${actionHtml}
       </div>
     </div>`;
   }).join("");
 
-  // Click handler for tool links to mark step done
   stepsEl.querySelectorAll(".tool-link").forEach(link => {
     link.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
       }
-      event.preventDefault();
-      const href = link.getAttribute("href");
-      if (!href) return;
-      const opened = openExternalTool(href);
-      if (!opened) {
-        showFreshToast("浏览器拦截了新标签页，请允许弹窗后重试", "warn");
-        return;
-      }
       const stepIdx = link.dataset.step;
-      markStepDone(missionId, stepIdx);
+      markStepOpened(missionId, stepIdx);
+    });
+  });
+  stepsEl.querySelectorAll("[data-confirm-step]").forEach(button => {
+    button.addEventListener("click", () => {
+      markStepDone(missionId, button.getAttribute("data-confirm-step"));
     });
   });
 
   modal.classList.add("open");
   modal.setAttribute("aria-hidden", "false");
+  document.body.classList.add("modal-open");
   requestAnimationFrame(() => {
     if (preserveFocus && restoreModalFocus(focusToken)) return;
     modalCloseBtn.focus();
   });
+}
+
+function markStepOpened(missionId, stepIdx) {
+  const prog = ensureMissionStarted(missionId);
+  if (!prog) {
+    notifyProgressSaveFailure();
+    return;
+  }
+  const state = getMissionProgressState(prog, missionId, { create: true });
+  state["opened" + stepIdx] = true;
+  if (!saveProgress(prog)) {
+    notifyProgressSaveFailure();
+    return;
+  }
+  refreshDashboard();
+  showFreshToast(`已打开第 ${Number(stepIdx) + 1} 步工具，完成后再确认`, "success");
 }
 
 function markStepDone(missionId, stepIdx) {
@@ -1687,13 +1710,9 @@ document.getElementById("modalStartBtn").addEventListener("click", () => {
   const nextStepIdx = getNextMissionStepIndex(currentMission, state);
   const step = currentMission.steps[nextStepIdx];
   const slug = getToolSlug(step.tool);
-  const opened = openExternalTool(`${SITE_BASE}/${step.tool}-${slug}/`);
-  if (!opened) {
-    showFreshToast("浏览器拦截了新标签页，请允许弹窗后重试", "warn");
-    return;
-  }
+  openExternalTool(`${SITE_BASE}/${step.tool}-${slug}/`);
   if (!state["step" + nextStepIdx]) {
-    markStepDone(currentMission.id, nextStepIdx);
+    markStepOpened(currentMission.id, nextStepIdx);
   }
 });
 
@@ -1800,19 +1819,25 @@ function syncCatalogCopy() {
 function renderModules() {
   const grid = document.getElementById("moduleGrid");
   const used = getToolsUsed();
+  const query = (document.getElementById("toolSearchInput")?.value || "").trim().toLowerCase();
   const metricsUsed = getMetricDerivedToolIds();
   const progressUsed = getProgressDerivedToolIds();
   const renderChapterCard = mod => {
-    const usedCount = mod.tools.filter(t => used.has(t.id)).length;
+    const tools = mod.tools.filter(t => {
+      if (!query) return true;
+      return `${t.id} ${t.name}`.toLowerCase().includes(query);
+    });
+    if (!tools.length) return "";
+    const usedCount = tools.filter(t => used.has(t.id)).length;
     const pct = Math.round((usedCount / mod.tools.length) * 100);
     const isAppendix = !!mod.tag;
     const generalTag = isAppendix ? ` <span class="general-tag">${mod.tag}</span>` : "";
     return `<div class="module-card${isAppendix ? " appendix-card" : ""}">
       <h3><span class="chapter-badge">${mod.chapter}</span>${mod.name}${generalTag}</h3>
       <p class="tier-note-line"><span class="tier-note">${mod.tierNote}</span></p>
-      <p class="mod-desc">${mod.desc} <small>(${usedCount}/${mod.tools.length} 已涉及)</small></p>
+      <p class="mod-desc">${mod.desc} <small>(${usedCount}/${tools.length} 已涉及)</small></p>
       <div class="mod-progress"><div class="mod-progress-fill" style="width:${pct}%"></div></div>
-      <ul class="tool-chips">${mod.tools.map(t => {
+      <ul class="tool-chips">${tools.map(t => {
         const slug = getToolSlug(t.id);
         const hasMetrics = metricsUsed.has(t.id);
         const hasProgress = progressUsed.has(t.id);
@@ -1828,17 +1853,25 @@ function renderModules() {
       }).join("")}</ul>
     </div>`;
   };
-  grid.innerHTML = TEXTBOOK_PARTS.map(part => {
+  const html = TEXTBOOK_PARTS.map(part => {
     const chapters = MODULES.filter(mod => mod.part === part.key);
     if (!chapters.length) return "";
+    const cards = chapters.map(renderChapterCard).filter(Boolean);
+    if (!cards.length) return "";
     return `<section class="part-group" aria-label="${part.key}：${part.subtitle}">
       <header class="part-header">
         <h3 class="part-title">${part.key}</h3>
         <p class="part-subtitle">${part.subtitle}</p>
       </header>
-      <div class="chapter-grid">${chapters.map(renderChapterCard).join("")}</div>
+      <div class="chapter-grid">${cards.join("")}</div>
     </section>`;
   }).join("");
+  grid.innerHTML = html || '<p class="empty-state">没有找到匹配的工具。试试编号，例如 P21。</p>';
+  const status = document.getElementById("toolSearchStatus");
+  if (status) {
+    const visible = grid.querySelectorAll(".tool-chip").length;
+    status.textContent = query ? `找到 ${visible} 个工具` : "";
+  }
 }
 
 // ===== 统计面板 =====
@@ -2097,6 +2130,10 @@ window.addEventListener("storage", e => {
 window.addEventListener("focus", () => scheduleDashboardRefresh());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") scheduleDashboardRefresh();
+});
+
+document.getElementById("toolSearchInput")?.addEventListener("input", () => {
+  renderModules();
 });
 
 // ===== Init =====

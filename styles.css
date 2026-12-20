@@ -116,7 +116,9 @@
   justify-content: center; align-items: center; padding: 20px;
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .modal-overlay.open { display: flex; animation: fadeInUp 0.25s ease; }
-.modal { max-width: 620px; width: 100%; max-height: 85vh; overflow-y: auto; padding: 32px; position: relative; }
+.modal { max-width: 620px; width: 100%; max-height: min(85vh, calc(100dvh - 32px)); overflow: hidden; padding: 0; position: relative; display: flex; flex-direction: column; }
+.modal-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 32px 32px 12px; min-height: 0; flex: 1 1 auto; }
+body.modal-open { overflow: hidden; }
 .modal-close { position: absolute; top: 12px; right: 12px; background: var(--line); border: none; font-size: 1.2rem;
   cursor: pointer; color: var(--ink); transition: all 0.2s ease; width: 36px; height: 36px;
   display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700;
@@ -137,8 +139,14 @@
 .step-info { flex: 1; }
 .step-tool { font-weight: 700; color: var(--accent); font-size: 0.9rem; }
 .step-action { color: var(--ink-secondary); display: block; margin-top: 3px; line-height: 1.5; }
-.modal-actions { display: flex; gap: 8px; margin-top: 20px; }
-.modal-actions button { flex: 1; }
+.modal-actions { display: flex; gap: 8px; margin-top: 0; padding: 12px 32px 20px; flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--card); }
+.modal-actions button { flex: 1; min-height: 44px; }
+.step-status { display: block; margin-top: 8px; font-size: 0.78rem; color: var(--ink-secondary); }
+.step-confirm { display: inline-block; margin-top: 8px; margin-left: 8px; }
+.tool-search { margin: 0 0 16px; }
+.tool-search label { display: block; font-weight: 700; margin-bottom: 6px; }
+.tool-search input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.tool-search-status { margin: 6px 0 0; color: var(--ink-secondary); font-size: 0.85rem; }
 
 .card { background: var(--card); border-radius: var(--radius-md); padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow-card); }
 .card h3 { margin: 0 0 14px; font-size: 1.05rem; line-height: 1.35; text-wrap: balance; letter-spacing: -0.005em; }
@@ -158,8 +166,9 @@
   .mission-card { padding: 18px; }
   .mission-card .mc-meta { gap: 8px; }
   .module-grid, .chapter-grid { grid-template-columns: 1fr; }
-  .modal { padding: 20px; margin: 8px; }
-  .modal-actions { flex-direction: column; }
+  .modal { margin: 8px; max-height: calc(100dvh - 16px); }
+  .modal-scroll { padding: 20px 20px 8px; }
+  .modal-actions { flex-direction: column; padding: 12px 20px 16px; }
   .actions-card { flex-direction: column; }
   .actions-card button { min-width: auto; }
 }

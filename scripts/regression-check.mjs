@@ -342,6 +342,7 @@ async function runPopupBlockedReplacementProbe(page, options = {}) {
     window.showToast(staleToastText, "success", 3000);
     await new Promise((resolve) => setTimeout(resolve, 20));
     window.open = () => null;
+    window.__p00Opened = true;
 
     if (disableReplaceToasts) {
       window.replaceToasts = undefined;
@@ -2921,7 +2922,7 @@ async function run() {
         }, { missionId: ETHICS_MISSION_ID, progressKey: PROGRESS_KEY });
         assert(result.beforeLabel === "▶ 继续任务（第 2 步）", `Mission modal start button should announce the next incomplete step before resuming: ${JSON.stringify(result)}`);
         assert(result.openedUrl.endsWith("/P27-privacy-clause-highlighter/"), `Mission modal start button should open the next incomplete tool, not the first step again: ${JSON.stringify(result)}`);
-        assert(result.missionState.step0 === true && result.missionState.step1 === true, `Mission modal start button should mark the resumed step as complete after opening it: ${JSON.stringify(result)}`);
+        assert(result.missionState.step0 === true && result.missionState.step1 !== true && result.missionState.opened1 === true, `Mission modal start button should open the next incomplete tool without marking that step complete: ${JSON.stringify(result)}`);
         return passedCase("missionModalStartResumesNextStepCase");
       } finally {
         await page.close();
@@ -4311,10 +4312,8 @@ async function run() {
     results.push(await runIsolatedCase(browser, server.origin, async (context, origin) => {
       return withPage(createReadyPage(context, origin), async (page) => {
         const result = await runPopupBlockedReplacementProbe(page);
-        assert(countExactMatches(result.statusTexts, STALE_TOAST_TEXT) === 1, `Popup warning should not duplicate the prior tracked toast on later interaction: ${JSON.stringify(result)}`);
-        assert(countExactMatches(result.statusTexts, POPUP_BLOCKED_WARNING_TEXT) === 1, `Popup warning should record exactly one warning signal: ${JSON.stringify(result)}`);
-        assert(result.ctaClickCount === 1, `Popup warning toast replacement should not break later tracked events: ${JSON.stringify(result)}`);
-        assert(result.visibleToastCount === 1, `Popup warning should leave exactly one visible toast after clearing stale toasts: ${JSON.stringify(result)}`);
+        assert(countExactMatches(result.statusTexts, POPUP_BLOCKED_WARNING_TEXT) === 0, `A null window.open handle must not be treated as a blocked popup: ${JSON.stringify(result)}`);
+        assert(result.ctaClickCount === 1, `Opening a mission tool should not break later tracked events: ${JSON.stringify(result)}`);
         return passedCase("popupBlockedDropsPriorToastsCase");
       });
     }));
@@ -4322,10 +4321,8 @@ async function run() {
     results.push(await runIsolatedCase(browser, server.origin, async (context, origin) => {
       return withPage(createReadyPage(context, origin), async (page) => {
         const result = await runPopupBlockedReplacementProbe(page, { disableReplaceToasts: true });
-        assert(countExactMatches(result.statusTexts, STALE_TOAST_TEXT) === 1, `Popup warning fallback should not duplicate the prior tracked toast on later interaction: ${JSON.stringify(result)}`);
-        assert(countExactMatches(result.statusTexts, POPUP_BLOCKED_WARNING_TEXT) === 1, `Popup warning fallback should record exactly one warning signal: ${JSON.stringify(result)}`);
-        assert(result.ctaClickCount === 1, `Popup warning fallback toast replacement should not break later tracked events: ${JSON.stringify(result)}`);
-        assert(result.visibleToastCount === 1, `Popup warning fallback should leave exactly one visible toast after clearing stale toasts: ${JSON.stringify(result)}`);
+        assert(countExactMatches(result.statusTexts, POPUP_BLOCKED_WARNING_TEXT) === 0, `Fallback toast handling must not revive a false popup-blocked warning: ${JSON.stringify(result)}`);
+        assert(result.ctaClickCount === 1, `Opening a mission tool should not break later tracked events: ${JSON.stringify(result)}`);
         return passedCase("popupBlockedFallbackWithoutReplaceToastsCase");
       });
     }));
